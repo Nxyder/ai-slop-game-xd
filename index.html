@@ -480,12 +480,21 @@ function createModelFor(id, name, hue){
   return p;
 }
 
+function rosterSnapshot(){
+  return [...players.values()].map(p=>[p.id, p.name, +p.pos.x.toFixed(2), +p.pos.z.toFixed(2), p.hp, p.alive?1:0, p.kills||0]);
+}
+
 function hostStart(){
   initAudio(); destroyNet(); mode='host'; myId=0; me.name = $('nameInput').value.trim().toUpperCase() || 'HOST';
   $('hostBtn').disabled=$('joinBtn').disabled=$('soloBtn').disabled=$('joinInput').disabled=true;
   $('cancelBtn').classList.remove('hidden');
   setStatus('Room aanmaken…','wait');
   const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let code=''; for(let i=0;i<5;i++) code+=chars[Math.floor(Math.random()*chars.length)];
+  players.clear();
+  const hostP = createModelFor(0, me.name, 0.08);
+  hostP.ready = true; hostP.alive = true; hostP.hp = 100; hostP.life = 1;
+  hostP.pos.set(SPAWNS[0][0], 0, SPAWNS[0][1]); hostP.yaw = spawnYaw(SPAWNS[0][0], SPAWNS[0][1]);
+  me.pos.set(SPAWNS[0][0], 0, SPAWNS[0][1]); me.yaw = hostP.yaw; me.alive = true; me.hp = 100; me.life = 1;
   hostPeer = new Peer(PREFIX+code, PEER_CONFIG);
   hostPeer.on('open', ()=>{
     $('code').textContent=code; $('codeBox').classList.remove('hidden');
@@ -500,13 +509,15 @@ function hostStart(){
       const p = createModelFor(pid, name, (pid*0.11)%1);
       p.ready = true; p.alive = true; p.hp = 100; p.life = 1;
       p.pos.set(SPAWNS[pid%SPAWNS.length][0], 0, SPAWNS[pid%SPAWNS.length][1]);
-      conn.send({ t:'welcome', id: pid, code: code, spawn: [p.pos.x, p.pos.z] });
-      broadcast({ t:'join', id: pid, name });
+      conn.send({ t:'welcome', id: pid, code: code, spawn: [p.pos.x, p.pos.z], roster: rosterSnapshot() });
+      broadcast({ t:'join', id: pid, name, x: p.pos.x, z: p.pos.z });
+      broadcast(['world', [...players.values()].map(p=>[p.id, +p.pos.x.toFixed(2), +p.pos.y.toFixed(2), +p.pos.z.toFixed(2), +p.yaw.toFixed(2), +p.pitch.toFixed(2), p.flags||0, p.hp||100, p.alive?1:0, p.kills||0])]);
       updateScoreHud();
     });
     conn.on('data', d=>handleClientMsg(pid, d));
     conn.on('close', ()=>{
       clients.delete(conn.peer);
+      const p = players.get(pid); if(p && p.model) scene.remove(p.model.root);
       players.delete(pid);
       broadcast({ t:'leave', id: pid });
       updateScoreHud();
@@ -565,13 +576,30 @@ function handleHostMsg(d){
     updateScoreHud();
   } else if(d.t==='welcome'){
     myId = d.id;
-    players.set(myId, { id:myId, name: $('nameInput').value.trim().toUpperCase() || 'JIJ', kills:0, alive:true, model:null });
-    me.pos.set(d.spawn[0], 0, d.spawn[1]); me.yaw = spawnYaw(d.spawn[0], d.spawn[1]); me.alive=true; me.hp=100;
+    players.clear();
+    const selfP = { id:myId, name: $('nameInput').value.trim().toUpperCase() || 'JIJ', kills:0, alive:true, model:null, pos:new THREE.Vector3(0,0,0), hp:100, life:1, ready:true };
+    players.set(myId, selfP);
+    me.pos.set(d.spawn[0], 0, d.spawn[1]); me.yaw = spawnYaw(d.spawn[0], d.spawn[1]); me.alive=true; me.hp=100; me.life=1;
+    if(Array.isArray(d.roster)){
+      for(const r of d.roster){
+        const [id, name, x, z, hp, alive, kills] = r;
+        if(id===myId) continue;
+        const p = createModelFor(id, name, (id*0.11)%1);
+        p.ready = true; p.alive = !!alive; p.hp = hp||100; p.kills = kills||0;
+        p.pos.set(x,0,z); p.yaw = spawnYaw(x,z);
+      }
+    }
     updateScoreHud();
     banner('MATCH GESTART');
     if(!locked()) showPause();
   } else if(d.t==='join'){
-    if(d.id!==myId){ createModelFor(d.id, d.name, (d.id*0.11)%1).ready=true; updateScoreHud(); banner(d.name+' is toegetreden'); }
+    if(d.id!==myId){
+      let p = players.get(d.id);
+      if(!p){ p = createModelFor(d.id, d.name, (d.id*0.11)%1); }
+      p.ready = true; p.alive = true; p.hp = 100;
+      if(typeof d.x==='number') p.pos.set(d.x,0,d.z);
+      updateScoreHud(); banner(d.name+' is toegetreden');
+    }
   } else if(d.t==='leave'){
     const p=players.get(d.id); if(p && p.model){ scene.remove(p.model.root); } players.delete(d.id); updateScoreHud();
   } else if(d.t==='dmg'){
@@ -612,8 +640,8 @@ function startSolo(){
   initAudio(); destroyNet(); mode='solo'; inMatch=true; connected=true; myId=0;
   $('lobby').classList.add('hidden'); $('hud').classList.remove('hidden');
   players.clear();
-  players.set(0, { id:0, name:'JIJ', kills:0, alive:true, model:null });
-  const foe=createModelFor(1,'BOT',0.3); foe.ready=true; foe.alive=true; foe.hp=100; foe.pos.set(2,0,7);
+  players.set(0, { id:0, name:'JIJ', kills:0, alive:true, model:null, pos:new THREE.Vector3(0,0,21), hp:100, life:1, ready:true });
+  const foe=createModelFor(1,'BOT',0.3); foe.ready=true; foe.alive=true; foe.hp=100; foe.life=1; foe.pos.set(2,0,7);
   updateScoreHud(); showPause();
 }
 
