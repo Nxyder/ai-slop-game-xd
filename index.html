@@ -35,7 +35,6 @@ input[type=range]{width:100%;accent-color:var(--amber)}
 .status::before{content:"";display:inline-block;width:8px;height:8px;background:var(--steel);margin-right:8px}
 .status.ok::before{background:#2e8b57}.status.err::before{background:#c0392b}.status.wait::before{background:var(--amber)}
 .keys{font-size:12px;color:var(--steel);line-height:1.7;margin-top:14px}
-/* HUD */
 #hud{position:fixed;inset:0;pointer-events:none;z-index:5;color:#fff}
 .box{position:absolute;background:rgba(29,34,39,.72);border:1px solid rgba(255,255,255,.28);padding:8px 16px}
 #scoreBoard{top:14px;right:18px;width:220px;font-size:11px;padding:8px 12px;max-height:50vh;overflow:hidden}
@@ -137,12 +136,11 @@ const RADIUS = 0.34, H_STAND = 1.8, H_SLIDE = 1.0, EYE_STAND = 1.64, EYE_SLIDE =
 const SLIDE_TIME = 0.78, SLIDE_BOOST = 11.6, COYOTE = 0.12, BUFFER = 0.14;
 const MAG = 30, FIRE_INTERVAL = 0.1, RELOAD_TIME = 1.75, KILL_LIMIT = 10, RESPAWN_MS = 1500;
 const DMG = { head: 60, torso: 26, limb: 19 };
-const SEND_HZ = 30, WORLD_HZ = 20, FOV = 80, ADS_FOV = 48;
+const SEND_HZ = 20, FOV = 80, ADS_FOV = 48;
 const MAX_PLAYERS = 10;
 const clamp = (v,a,b) => v<a?a:v>b?b:v;
 const lerp = (a,b,t) => a+(b-a)*t;
 const damp = (a,b,k,dt) => lerp(a,b,1-Math.exp(-k*dt));
-const angleLerp = (a,b,t) => a + Math.atan2(Math.sin(b-a), Math.cos(b-a))*t;
 
 let renderer;
 try {
@@ -174,7 +172,7 @@ scene.add(sun);
 vmScene.add(new THREE.HemisphereLight(0xeef3f8, 0x706860, 1.8));
 const vmSun = new THREE.DirectionalLight(0xfff0db, 1.6); vmSun.position.set(1,2,1); vmScene.add(vmSun);
 
-/* Textures & Arena */
+/* ARENA */
 const TEX = 512;
 function hash(x,y,s){ let h=(x*374761393+y*668265263+s*2147483647)|0; h=Math.imul(h^(h>>>13),1274126177); return ((h^(h>>>16))>>>0)/4294967295; }
 function noise(x,y,cx,cy,seed){ const fx=x/TEX*cx,fy=y/TEX*cy,ix=Math.floor(fx),iy=Math.floor(fy); let tx=fx-ix,ty=fy-iy; tx=tx*tx*(3-2*tx); ty=ty*ty*(3-2*ty); const x1=(ix+1)%cx,y1=(iy+1)%cy; return lerp(lerp(hash(ix%cx,iy%cy,seed),hash(x1,iy%cy,seed),tx), lerp(hash(ix%cx,y1,seed),hash(x1,y1,seed),tx),ty); }
@@ -228,6 +226,7 @@ function slab(o,d,mn,mx,axis){ if(Math.abs(d)<1e-9) return o>=mn&&o<=mx; let a=(
 function rayBox(ox,oy,oz,dx,dy,dz,x0,y0,z0,x1,y1,z1,maxT){ slabT0=0; slabT1=maxT; slabAxis=0; slabSign=0; if(!slab(ox,dx,x0,x1,1)||!slab(oy,dy,y0,y1,2)||!slab(oz,dz,z0,z1,3)) return Infinity; return slabT0; }
 function rayWorld(o,d,maxT,normal){ let best=maxT; if(d.y<-1e-9){ const t=-o.y/d.y; if(t>=0&&t<best){ best=t; if(normal) normal.set(0,1,0); } } for(const s of solids){ if(rayBox(o.x,o.y,o.z,d.x,d.y,d.z,s.x0,s.y0,s.z0,s.x1,s.y1,s.z1,best)>=best) continue; let t=slabT0,axis=slabAxis,sign=slabSign,slope=false; if(s.ramp){ const f=o.y-s.ramp.hA-s.ramp.k*(o.z-s.z0), g=d.y-s.ramp.k*d.z; if(Math.abs(g)<1e-9){ if(f>0) continue; } else { const tp=-f/g; if(g<0){ if(tp>t){ t=tp; slope=true; } } else if(tp<slabT1) slabT1=tp; if(t>slabT1) continue; } } if(t>=best) continue; best=t; if(normal){ if(slope) normal.set(0,1,-s.ramp.k).normalize(); else normal.set(axis===1?sign:0,axis===2?sign:0,axis===3?sign:0); } } return best; }
 
+/* AUDIO */
 let actx=null, master=null, noiseBuf=null;
 function initAudio(){ if(actx){ if(actx.state==='suspended') actx.resume(); return; } const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return; actx=new AC(); const comp=actx.createDynamicsCompressor(); comp.connect(actx.destination); master=actx.createGain(); master.gain.value=.55; master.connect(comp); noiseBuf=actx.createBuffer(1,actx.sampleRate,actx.sampleRate); const d=noiseBuf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1; }
 function out(pan){ if(!pan||!actx.createStereoPanner) return master; const p=actx.createStereoPanner(); p.pan.value=pan; p.connect(master); return p; }
@@ -235,6 +234,7 @@ function burst(vol,dur,type,f0,f1,delay=0,pan=0,q=.7){ const t=actx.currentTime+
 function tone(vol,dur,f0,f1,wave='sine',delay=0,pan=0){ const t=actx.currentTime+delay,o=actx.createOscillator(),g=actx.createGain(); o.type=wave; o.frequency.setValueAtTime(f0,t); o.frequency.exponentialRampToValueAtTime(f1,t+dur); g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.001,t+dur); o.connect(g); g.connect(out(pan)); o.start(t); o.stop(t+dur+.02); }
 function sfx(name,vol=1,pan=0){ if(!actx||vol<.02) return; if(name==='shot'){ burst(.75*vol,.13,'lowpass',5200,500,0,pan); burst(.35*vol,.045,'highpass',2500,3800,0,pan); tone(.6*vol,.11,160,45,'sine',0,pan); burst(.12*vol,.34,'bandpass',900,300,.03,pan); } else if(name==='reload'){ for(const [d,f] of [[.1,1800],[.55,900],[1.15,1300],[1.5,2600]]){ burst(.35*vol,.05,'bandpass',f,f*.7,d,pan,5); tone(.07*vol,.04,f*.6,f*.3,'square',d,pan); } } else if(name==='dry') burst(.3*vol,.03,'bandpass',3000,2000,0,pan,6); else if(name==='step') burst(.22*vol,.08,'lowpass',700+Math.random()*300,180,0,pan); else if(name==='land') burst(.4*vol,.13,'lowpass',600,100,0,pan); else if(name==='slide') burst(.3*vol,.65,'bandpass',1700,350,0,pan,1.1); else if(name==='tick'){ tone(.22*vol,.045,1900,1400,'triangle'); burst(.12*vol,.025,'highpass',4000,5000); } else if(name==='dink'){ tone(.3*vol,.28,2350,2280); tone(.16*vol,.2,3720,3600); } else if(name==='hurt'){ tone(.3*vol,.14,220,90,'sawtooth'); burst(.2*vol,.1,'lowpass',900,200); } else if(name==='kill'){ tone(.16*vol,.09,660,660,'triangle'); tone(.16*vol,.14,990,990,'triangle',.08); } }
 
+/* MODELLEN */
 const plain = (color,roughness=.75,metalness=.1) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 const M = { cloth:plain(0x4f5860,.95), pants:plain(0x363c43,.95), vest:plain(0x272c31,.8), plate:plain(0xd8651c,.65), skin:plain(0xb98a6a,.8,0), glove:plain(0x1c1e21,.9), boot:plain(0x202226,.85), helmet:plain(0x8b929a,.55,.25), visor:plain(0x14181d,.12,.8), gun:plain(0x2a2e33,.45,.65), gunDark:plain(0x141619,.55,.5), tan:plain(0x8a7a5c,.75) };
 const tmpObj = new THREE.Object3D();
@@ -285,7 +285,7 @@ function buildCharacter(hue=0.08){
   return { root,pelvis,chest,head,arms,legs,flash };
 }
 
-/* Effects */
+/* EFFECTEN */
 const tracers=[]; { const g=new THREE.BoxGeometry(.012,.012,1); for(let i=0;i<24;i++){ const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xffe2a8,transparent:true,depthWrite:false})); m.visible=false; scene.add(m); tracers.push({mesh:m,life:0}); } }
 let tracerIdx=0;
 function addTracer(from,to){ const t=tracers[tracerIdx++%tracers.length],len=from.distanceTo(to); if(len<.5) return; t.mesh.position.copy(from).lerp(to,.5); t.mesh.scale.set(1,1,len); t.mesh.lookAt(to); t.mesh.visible=true; t.life=.07; }
@@ -304,32 +304,281 @@ function addSparks(point,normal,color,count){ for(let i=0;i<count;i++){ const k=
 let sparksLive=false;
 function updateEffects(dt){ for(const t of tracers) if(t.life>0){ t.life-=dt; t.mesh.material.opacity=clamp(t.life/.07,0,1)*.85; if(t.life<=0) t.mesh.visible=false; } let any=false; for(let i=0;i<MAX_SPARKS;i++){ const s=sparks[i]; if(s.life<=0) continue; any=true; s.life-=dt; s.v.y-=12*dt; s.p.addScaledVector(s.v,dt); tmpObj.position.copy(s.p); tmpObj.rotation.set(0,0,0); tmpObj.scale.setScalar(s.life>0?1:0); tmpObj.updateMatrix(); sparkMesh.setMatrixAt(i,tmpObj.matrix); } if(any||sparksLive) sparkMesh.instanceMatrix.needsUpdate=true; sparksLive=any; tmpObj.scale.set(1,1,1); }
 
-/* Game State */
-const me = { id: 0, name: 'JIJ', pos: new THREE.Vector3(0,0,21), prev: new THREE.Vector3(0,0,21), vel: new THREE.Vector3(), yaw: 0, pitch: 0, height: H_STAND, grounded: true, coyote: 0, jumpBuf: 0, slideBuf: 0, slide: 0, slideCd: 0, eye: EYE_STAND, ads: 0, ammo: MAG, reload: 0, cooldown: 0, recoilP: 0, recoilY: 0, kick: 0, burst: 0, sinceShot: 9, bob: 0, stepAcc: 0, flash: 0, hp: 100, alive: true, life: 0, land: 0 };
-const players = new Map();
+/* SPELER & NETWERK */
+const me = { id: 'local', name:'JIJ', pos: new THREE.Vector3(0,0,21), prev: new THREE.Vector3(0,0,21), vel: new THREE.Vector3(), yaw: 0, pitch: 0, height: H_STAND, grounded: true, coyote: 0, jumpBuf: 0, slideBuf: 0, slide: 0, slideCd: 0, eye: EYE_STAND, ads: 0, ammo: MAG, reload: 0, cooldown: 0, recoilP: 0, recoilY: 0, kick: 0, burst: 0, sinceShot: 9, bob: 0, stepAcc: 0, flash: 0, hp: 100, alive: true, life: 0, land: 0, respawnAt: 0 };
 let mode='lobby', inMatch=false, connected=false, matchOver=false;
+let myId = Math.random().toString(36).slice(2,8);
 const keys={}; let mouseFire=false, mouseAds=false, firePressed=false, sensitivity=1;
 const locked=()=>document.pointerLockElement===$('view');
-const PREFIX='vakwerk-10p-';
-let hostConn=null, clients=new Map(), myId=0, hostPeer=null, myPeer=null, token=Math.random().toString(36).slice(2);
-let worldTimer=0, seq=0, sendTimer=0, inFocus=true;
+const PREFIX='vakwerk-x-';
+let hostConn=null, hostPeer=null, myPeer=null, clients=new Map();
+let netSendTimer=0, inFocus=true;
+const remote = new Map();
+const scores = new Map();
+let hostRespawns = []; // {id, at}
 window.addEventListener('blur', ()=> inFocus=false);
 window.addEventListener('focus', ()=> inFocus=true);
 
-/* UI & HUD */
+function ensureRemote(id, name){
+  if(id === myId) return null;
+  let r = remote.get(id);
+  if(!r){
+    const hue = (id.length*0.13)%1;
+    const model = buildCharacter(hue);
+    r = { id, name: name||('SPELER '+id), pos:new THREE.Vector3(0,0,0), yaw:0, pitch:0, flags:0, hp:100, alive:true, kills:0, model, deathT:0 };
+    model.root.visible = true;
+    remote.set(id, r);
+  }
+  if(name && r.name !== name) r.name = name;
+  if(!scores.has(id)) scores.set(id, { name: r.name, kills: 0, alive: true });
+  return r;
+}
+function removeRemote(id){
+  const r = remote.get(id);
+  if(r && r.model){ scene.remove(r.model.root); }
+  remote.delete(id);
+  scores.delete(id);
+  updateScoreHud();
+}
+
+const ICE_SERVERS = [
+  { urls: "stun:stun.relay.metered.ca:80" },
+  { urls: "turn:global.relay.metered.ca:80", username: "1aa05aca44d68d78237b5fdd", credential: "oJ69LNBMme25eqw1" },
+  { urls: "turn:global.relay.metered.ca:80?transport=tcp", username: "1aa05aca44d68d78237b5fdd", credential: "oJ69LNBMme25eqw1" },
+  { urls: "turn:global.relay.metered.ca:443", username: "1aa05aca44d68d78237b5fdd", credential: "oJ69LNBMme25eqw1" },
+  { urls: "turns:global.relay.metered.ca:443?transport=tcp", username: "1aa05aca44d68d78237b5fdd", credential: "oJ69LNBMme25eqw1" }
+];
+const PEER_CONFIG = { debug: 0, config: { iceServers: ICE_SERVERS, iceCandidatePoolSize: 10 } };
+
+function broadcast(m){ for(const c of clients.values()) if(c.open){ try{ c.send(m); }catch(e){} } }
+function sendToHost(m){ if(hostConn && hostConn.open){ try{ hostConn.send(m); }catch(e){} } }
+
+function destroyNet(){
+  if(hostPeer) hostPeer.destroy(); if(myPeer) myPeer.destroy();
+  hostPeer=null; myPeer=null; hostConn=null; clients.clear();
+  for(const id of [...remote.keys()]) removeRemote(id);
+  remote.clear(); scores.clear(); hostRespawns.length = 0;
+}
+function toLobby(text,cls=''){
+  destroyNet(); mode='lobby'; inMatch=false; connected=false; matchOver=false;
+  for(const id of ['pause','over','hud']) $(id).classList.add('hidden');
+  $('lobby').classList.remove('hidden'); $('codeBox').classList.add('hidden');
+  if(locked()) document.exitPointerLock();
+  $('hostBtn').disabled=$('joinBtn').disabled=$('soloBtn').disabled=$('joinInput').disabled=false;
+  $('cancelBtn').classList.add('hidden');
+  setStatus(text,cls);
+}
+
+function hostStart(){
+  initAudio(); destroyNet(); mode='host'; myId='host'; me.name = $('nameInput').value.trim().toUpperCase() || 'HOST';
+  $('hostBtn').disabled=$('joinBtn').disabled=$('soloBtn').disabled=$('joinInput').disabled=true;
+  $('cancelBtn').classList.remove('hidden');
+  setStatus('Room aanmaken…','wait');
+  const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let code=''; for(let i=0;i<5;i++) code+=chars[Math.floor(Math.random()*chars.length)];
+  me.pos.set(SPAWNS[0][0], 0, SPAWNS[0][1]); me.yaw = spawnYaw(SPAWNS[0][0], SPAWNS[0][1]); me.alive = true; me.hp = 100; me.life = 1;
+  scores.set(myId, { name: me.name, kills: 0, alive: true });
+  hostPeer = new Peer(PREFIX+code, PEER_CONFIG);
+  hostPeer.on('open', ()=>{
+    $('code').textContent=code; $('codeBox').classList.remove('hidden');
+    setStatus('Wachten op spelers (max 10)… deel de code.','wait');
+  });
+  hostPeer.on('connection', conn=>{
+    if(clients.size >= MAX_PLAYERS-1){ conn.on('open',()=>{ conn.send({t:'full'}); setTimeout(()=>conn.close(),300); }); return; }
+    clients.set(conn.peer, conn);
+    conn.on('open', ()=>{
+      const name = (conn.metadata && conn.metadata.name) || ('SPELER '+(clients.size));
+      const id = conn.peer;
+      ensureRemote(id, name);
+      scores.set(id, { name, kills:0, alive:true });
+      const spawn = SPAWNS[clients.size % SPAWNS.length];
+      const playersList = [...scores.entries()].map(([id,s])=>[id, s.name]);
+      conn.send({ t:'welcome', id, spawn, hostName: me.name, players: playersList });
+      for(const [peerId, c] of clients){ if(peerId !== conn.peer && c.open){ try{ c.send({ t:'peer-join', id, name, spawn }); }catch(e){} } }
+      updateScoreHud();
+      if(!inMatch){ enterMatchHost(); }
+    });
+    conn.on('data', d=>handleHostData(conn.peer, d));
+    conn.on('close', ()=>{
+      clients.delete(conn.peer);
+      broadcast({ t:'peer-leave', id: conn.peer });
+      removeRemote(conn.peer);
+      updateScoreHud();
+    });
+  });
+  hostPeer.on('error', e=>{ if(e.type==='unavailable-id'){ hostStart(); } else setStatus('Netwerkfout: '+e.type,'err'); });
+}
+function enterMatchHost(){
+  if(inMatch) return;
+  inMatch = true; connected = true;
+  $('lobby').classList.add('hidden'); $('hud').classList.remove('hidden');
+  updateScoreHud(); showPause();
+}
+
+function hostJoin(){
+  const code=$('joinInput').value.trim().toUpperCase();
+  if(code.length!==5){ setStatus('Vul een code van 5 tekens in.','err'); return; }
+  initAudio(); destroyNet(); mode='client'; myId = Math.random().toString(36).slice(2,8); me.name = $('nameInput').value.trim().toUpperCase() || 'SPELER';
+  $('hostBtn').disabled=$('joinBtn').disabled=$('soloBtn').disabled=$('joinInput').disabled=true;
+  $('cancelBtn').classList.remove('hidden');
+  setStatus('Verbinden met '+code+'…','wait');
+  myPeer = new Peer(PEER_CONFIG);
+  myPeer.on('open', ()=>{
+    hostConn = myPeer.connect(PREFIX+code, { reliable: true, metadata: { name: me.name } });
+    hostConn.on('open', ()=>{
+      inMatch = true; connected = true;
+      $('lobby').classList.add('hidden'); $('hud').classList.remove('hidden');
+      showPause();
+    });
+    hostConn.on('data', d=>handleClientData(d));
+    hostConn.on('close', ()=> toLobby('Verbinding met host verbroken.','err'));
+    hostConn.on('error', ()=> toLobby('Verbindingsfout.','err'));
+  });
+  myPeer.on('error', e=> toLobby('Netwerkfout: '+e.type,'err'));
+}
+
+/* Host: verwerk inkomende client data, inclusief hit -> kill/respawn */
+function handleHostData(fromId, d){
+  if(!d) return;
+  if(d.t === 'state'){
+    const r = ensureRemote(fromId, d.name);
+    if(r){ r.pos.set(d.x, d.y, d.z); r.yaw = d.yaw; r.pitch = d.pitch; r.flags = d.flags; }
+    for(const [peerId, c] of clients){
+      if(peerId === fromId) continue;
+      if(c.open){ try{ c.send({ t:'state', id: fromId, name: d.name, x:d.x, y:d.y, z:d.z, yaw:d.yaw, pitch:d.pitch, flags:d.flags }); }catch(e){} }
+    }
+    return;
+  }
+  if(d.t === 'shot'){
+    for(const [peerId, c] of clients){
+      if(peerId === fromId) continue;
+      if(c.open){ try{ c.send({ t:'shot', id: fromId, x:d.x, y:d.y, z:d.z, tx:d.tx, ty:d.ty, tz:d.tz }); }catch(e){} }
+    }
+    return;
+  }
+  if(d.t === 'hit'){
+    // client vertelt host dat hij iemand geraakt heeft
+    applyHitOnHost(fromId, d.target, d.dmg, d.head);
+    return;
+  }
+  if(d.t === 'leave'){
+    return;
+  }
+}
+
+function applyHitOnHost(byId, targetId, dmg, head){
+  if(targetId === 'host'){
+    me.hp = Math.max(0, me.hp - dmg);
+    if(me.hp <= 0 && me.alive){
+      me.alive = false;
+      const sp = scores.get(byId); if(sp) sp.kills++;
+      scores.set(myId, { name: me.name, kills: scores.get(myId)?.kills||0, alive:false });
+      broadcast({ t:'kill', target:'host', by: byId, head });
+      updateScoreHud();
+      setTimeout(()=>{ respawnHost(byId); }, RESPAWN_MS);
+    }
+    return;
+  }
+  const r = remote.get(targetId); if(!r || !r.alive) return;
+  r.hp = Math.max(0, r.hp - dmg);
+  if(r.hp <= 0){
+    r.alive = false; r.deathT = 0;
+    const sp = scores.get(byId); if(sp) sp.kills++;
+    const targetScore = scores.get(targetId); if(targetScore) targetScore.alive = false;
+    broadcast({ t:'kill', target: targetId, by: byId, head });
+    updateScoreHud();
+    setTimeout(()=>{ respawnRemote(targetId); }, RESPAWN_MS);
+  }
+}
+
+function respawnHost(byId){
+  const s = SPAWNS[Math.floor(Math.random()*SPAWNS.length)];
+  me.pos.set(s[0], 0, s[1]); me.yaw = spawnYaw(s[0], s[1]); me.alive = true; me.hp = 100; me.life++;
+  scores.set(myId, { name: me.name, kills: scores.get(myId)?.kills||0, alive:true });
+  broadcast({ t:'respawn', id:'host', x:s[0], z:s[1], life: me.life });
+  updateScoreHud();
+}
+
+function respawnRemote(id){
+  const s = SPAWNS[Math.floor(Math.random()*SPAWNS.length)];
+  const r = remote.get(id);
+  if(r){ r.pos.set(s[0], 0, s[1]); r.alive = true; r.hp = 100; r.deathT = 0; }
+  const sc = scores.get(id); if(sc) sc.alive = true;
+  broadcast({ t:'respawn', id, x:s[0], z:s[1] });
+  updateScoreHud();
+}
+
+/* Client: verwerk inkomende host-berichten */
+function handleClientData(d){
+  if(!d) return;
+  if(d.t === 'welcome'){
+    myId = d.id;
+    me.pos.set(d.spawn[0], 0, d.spawn[1]); me.yaw = spawnYaw(d.spawn[0], d.spawn[1]);
+    me.alive = true; me.hp = 100;
+    scores.clear();
+    for(const [id, name] of d.players){ scores.set(id, { name, kills: 0, alive: true }); if(id !== myId && id !== 'host') ensureRemote(id, name); }
+    scores.set(myId, { name: me.name, kills: 0, alive: true });
+    ensureRemote('host', d.hostName || 'HOST');
+    updateScoreHud();
+    return;
+  }
+  if(d.t === 'peer-join'){
+    if(d.id !== myId){ ensureRemote(d.id, d.name); scores.set(d.id, { name: d.name, kills:0, alive:true }); updateScoreHud(); }
+    return;
+  }
+  if(d.t === 'peer-leave'){ removeRemote(d.id); return; }
+  if(d.t === 'state'){
+    const r = ensureRemote(d.id, d.name);
+    if(r){ r.pos.set(d.x, d.y, d.z); r.yaw = d.yaw; r.pitch = d.pitch; r.flags = d.flags; }
+    return;
+  }
+  if(d.t === 'shot'){
+    if(d.id !== myId){ addTracer(new THREE.Vector3(d.x, d.y, d.z), new THREE.Vector3(d.tx, d.ty, d.tz)); }
+    return;
+  }
+  if(d.t === 'kill'){
+    if(d.target === myId){
+      me.alive = false; me.hp = 0; banner('UITGESCHAKELD', 1.5);
+    } else {
+      const r = remote.get(d.target);
+      if(r){ r.alive = false; r.deathT = 0; }
+      if(d.target === 'host'){ /* host is remote id 'host' */ const hr = remote.get('host'); if(hr){ hr.alive = false; hr.deathT = 0; } }
+      if(d.by === myId){ sfx('kill'); banner(d.head ? 'HOOFDSCHOT' : 'KILL', 1); }
+    }
+    return;
+  }
+  if(d.t === 'respawn'){
+    if(d.id === myId){
+      me.pos.set(d.x, 0, d.z); me.yaw = spawnYaw(d.x, d.z); me.alive = true; me.hp = 100;
+      me.deathT = 0;
+    } else {
+      const r = remote.get(d.id);
+      if(r){ r.pos.set(d.x, 0, d.z); r.alive = true; r.hp = 100; r.deathT = 0; }
+    }
+    return;
+  }
+  if(d.t === 'hit'){
+    if(d.target === myId){
+      me.hp = Math.max(0, me.hp - d.dmg); dmgT = .6; sfx('hurt');
+    }
+    return;
+  }
+}
+
+/* HUD & GAMEPLAY */
 const shown={}; function setText(id,v){ if(shown[id]!==v){ shown[id]=v; $(id).textContent=v; } }
 const crossEls=$('cross').children; let lastGap=-1,hitT=0,dmgT=0,bannerT=0;
 function banner(text,secs=2){ setText('banner',text); bannerT=secs; }
 function feed(text){ const d=document.createElement('div'); d.textContent=text; $('feed').appendChild(d); while($('feed').children.length>5) $('feed').firstChild.remove(); setTimeout(()=>d.remove(),4500); }
 function hitMarker(head){ hitT=.18; $('hit').className=head?'head':''; sfx(head?'dink':'tick'); }
 function currentSpread(){ const speed=Math.hypot(me.vel.x,me.vel.z); let s=lerp(.008,.0012,me.ads); s+=Math.min(speed/RUN_SPEED,1.4)*lerp(.016,.004,me.ads); if(!me.grounded) s+=.03; s+=Math.min(me.burst,10)*lerp(.0022,.0008,me.ads); return s; }
-function startReload(){ if(!me.alive||me.reload>0||me.ammo===MAG) return; me.reload=RELOAD_TIME; sfx('reload'); sendEvent({t:'reload',id:myId}); }
+function startReload(){ if(!me.alive||me.reload>0||me.ammo===MAG) return; me.reload=RELOAD_TIME; sfx('reload'); }
 function updateScoreHud(){
-  const list=$('sbList'); const arr=[...players.values()].sort((a,b)=>(b.kills||0)-(a.kills||0));
+  const list=$('sbList'); if(!list) return;
+  const arr=[...scores.entries()].sort((a,b)=>(b[1].kills||0)-(a[1].kills||0));
   let html='';
-  for(const p of arr){
-    const mine=p.id===myId;
-    html+=`<div class="sb-row ${mine?'me':''} ${p.alive===false?'dead':''}"><span>${p.name}${mine?' (JIJ)':''}</span><span>${p.kills||0}</span></div>`;
+  for(const [id,s] of arr){
+    const mine = id===myId;
+    html+=`<div class="sb-row ${mine?'me':''} ${s.alive===false?'dead':''}"><span>${s.name}${mine?' (JIJ)':''}</span><span>${s.kills||0}</span></div>`;
   }
   list.innerHTML=html;
 }
@@ -346,7 +595,6 @@ function updateHud(dt){
   if(bannerT>0){ bannerT-=dt; if(bannerT<=0) setText('banner',''); }
 }
 
-/* Hitboxes & Combat */
 const HITBOXES = {
   stand: [['head',-.15,1.52,-.16,.15,1.86,.16],['torso',-.31,.95,-.2,.31,1.52,.22],['limb',-.23,0,-.17,.23,.95,.17]],
   slide: [['head',-.15,.9,.0,.15,1.22,.34],['torso',-.31,.36,-.12,.31,.92,.36],['limb',-.25,0,-.95,.25,.4,.2]]
@@ -373,25 +621,28 @@ function fire(){
   aimEuler.set(me.pitch+me.recoilP+Math.sin(a)*r, me.yaw+me.recoilY+Math.cos(a)*r, 0);
   rayD.set(0,0,-1).applyEuler(aimEuler);
   const wallT=rayWorld(rayO,rayD,120,hitNormal);
-  let bestT=wallT, hitP=null, hitId=null, hitPart=null;
-  for(const p of players.values()){
-    if(p.id===myId || !p.alive || !p.ready) continue;
-    const res=rayFoe(rayO,rayD,bestT,p);
-    if(res.part && res.t<bestT){ bestT=res.t; hitP=p; hitId=p.id; hitPart=res.part; }
+  let bestT=wallT, hitId=null, hitPart=null;
+  for(const r2 of remote.values()){
+    if(!r2.alive) continue;
+    const res=rayFoe(rayO,rayD,bestT,r2);
+    if(res.part && res.t<bestT){ bestT=res.t; hitId=r2.id; hitPart=res.part; }
   }
   endP.copy(rayO).addScaledVector(rayD,bestT);
   muzzleP.set(lerp(.16,0,me.ads),lerp(-.13,-.07,me.ads),-.9).applyEuler(camera.rotation).add(rayO);
   addTracer(muzzleP,endP);
-  if(hitP){ hitNormal.copy(rayD).negate(); addSparks(endP,hitNormal,0xe8701a,7); hitMarker(hitPart==='head'); }
-  else if(wallT<120){ addMark(endP,hitNormal); addSparks(endP,hitNormal,0xcfc8bc,5); }
+  if(hitId){ hitNormal.copy(rayD).negate(); addSparks(endP,hitNormal,0xe8701a,7); hitMarker(hitPart==='head');
+    const dmg = DMG[hitPart]||10;
+    if(mode==='client') sendToHost({t:'hit', target:hitId, dmg, head:hitPart==='head'});
+    else if(mode==='host') applyHitOnHost(myId, hitId, dmg, hitPart==='head');
+  } else if(wallT<120){ addMark(endP,hitNormal); addSparks(endP,hitNormal,0xcfc8bc,5); }
   const n=me.burst++, k=lerp(1,.68,me.ads);
   me.recoilP+=(n<8?.0095+n*.0007:.006)*k;
   me.recoilY+=(n<4?(Math.random()-.5)*.003:Math.sin((n-4)*.55)*.0065)*k;
   me.kick=1; me.flash=.045; vmFlash.rotation.z=Math.random()*6.28; sfx('shot');
-  sendEvent({t:'shot', id:myId, e:[+endP.x.toFixed(2),+endP.y.toFixed(2),+endP.z.toFixed(2)], target:hitId, part:hitPart, life: hitP?hitP.life:0});
+  const msg = {t:'shot', x:muzzleP.x, y:muzzleP.y, z:muzzleP.z, tx:endP.x, ty:endP.y, tz:endP.z};
+  if(mode==='client') sendToHost(msg); else broadcast({...msg, id:myId});
 }
 
-/* Physics */
 function physics(dt){
   me.prev.copy(me.pos);
   me.cooldown-=dt; me.sinceShot+=dt; me.slideCd-=dt; me.jumpBuf-=dt; me.slideBuf-=dt; me.coyote-=dt;
@@ -405,7 +656,7 @@ function physics(dt){
   let speed=Math.hypot(me.vel.x,me.vel.z);
   if(me.slideBuf>0 && me.grounded && me.slide<=0 && me.slideCd<=0 && speed>4 && inFocus){
     const k=Math.max(SLIDE_BOOST,speed)/speed; me.vel.x*=k; me.vel.z*=k; speed*=k;
-    me.slide=SLIDE_TIME; me.slideBuf=0; me.slideCd=SLIDE_TIME+.45; sfx('slide'); sendEvent({t:'slide',id:myId});
+    me.slide=SLIDE_TIME; me.slideBuf=0; me.slideCd=SLIDE_TIME+.45; sfx('slide');
   }
   if(me.slide>0){ me.slide-=dt; const drag=Math.exp(-(me.grounded?1.05:.1)*dt); me.vel.x*=drag; me.vel.z*=drag; me.vel.x+=wx*3*dt; me.vel.z+=wz*3*dt; if(speed<3.5) me.slide=0; }
   else if(me.grounded){ const max=me.ads>.5?ADS_SPEED:RUN_SPEED; me.vel.x=damp(me.vel.x,wx*max,13,dt); me.vel.z=damp(me.vel.z,wz*max,13,dt); }
@@ -442,206 +693,12 @@ function updateView(dt,alpha){
   me.flash-=dt; const fl=me.flash>0&&me.alive; vmFlash.visible=fl; vmLight.intensity=fl?3:0;
 }
 
-/* Netwerk & Host Authoriteit */
-function sendEvent(m){ if(mode==='host'){ broadcast(m); } else if(hostConn && hostConn.open){ hostConn.send(m); } }
-function broadcast(m){ for(const c of clients.values()) if(c.open){ try{ c.send(m); }catch(e){} } }
-function destroyNet(){
-  if(hostPeer) hostPeer.destroy(); if(myPeer) myPeer.destroy();
-  hostPeer=null; myPeer=null; hostConn=null; clients.clear(); players.clear();
-}
-function toLobby(text,cls=''){
-  destroyNet(); mode='lobby'; inMatch=false; connected=false; matchOver=false;
-  for(const id of ['pause','over','hud']) $(id).classList.add('hidden');
-  $('lobby').classList.remove('hidden'); $('codeBox').classList.add('hidden');
-  if(locked()) document.exitPointerLock();
-  $('hostBtn').disabled=$('joinBtn').disabled=$('soloBtn').disabled=$('joinInput').disabled=false;
-  $('cancelBtn').classList.add('hidden');
-  setStatus(text,cls);
-}
-
-const ICE_SERVERS = [
-  { urls: "stun:stun.relay.metered.ca:80" },
-  { urls: "turn:global.relay.metered.ca:80", username: "1aa05aca44d68d78237b5fdd", credential: "oJ69LNBMme25eqw1" },
-  { urls: "turn:global.relay.metered.ca:80?transport=tcp", username: "1aa05aca44d68d78237b5fdd", credential: "oJ69LNBMme25eqw1" },
-  { urls: "turn:global.relay.metered.ca:443", username: "1aa05aca44d68d78237b5fdd", credential: "oJ69LNBMme25eqw1" },
-  { urls: "turns:global.relay.metered.ca:443?transport=tcp", username: "1aa05aca44d68d78237b5fdd", credential: "oJ69LNBMme25eqw1" }
-];
-const PEER_CONFIG = { debug: 0, config: { iceServers: ICE_SERVERS, iceCandidatePoolSize: 10 } };
-
-function createModelFor(id, name, hue){
-  const model = buildCharacter(hue);
-  const p = {
-    id, name: name || ('SPELER '+id), model,
-    pos: new THREE.Vector3(0,0,0), prev: new THREE.Vector3(0,0,0), yaw: 0, pitch: 0, flags: 0,
-    hp: 100, alive: true, life: 0, kills: 0, snaps: [], offset: null, lastSeq: -1, ready: false,
-    slide: 0, phase: 0, speed: 0, kick: 0, flash: 0, death: 0, stepAcc: 0
-  };
-  players.set(id, p);
-  return p;
-}
-
-function rosterSnapshot(){
-  return [...players.values()].map(p=>[p.id, p.name, +p.pos.x.toFixed(2), +p.pos.z.toFixed(2), p.hp, p.alive?1:0, p.kills||0]);
-}
-
-function hostStart(){
-  initAudio(); destroyNet(); mode='host'; myId=0; me.name = $('nameInput').value.trim().toUpperCase() || 'HOST';
-  $('hostBtn').disabled=$('joinBtn').disabled=$('soloBtn').disabled=$('joinInput').disabled=true;
-  $('cancelBtn').classList.remove('hidden');
-  setStatus('Room aanmaken…','wait');
-  const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let code=''; for(let i=0;i<5;i++) code+=chars[Math.floor(Math.random()*chars.length)];
-  players.clear();
-  const hostP = createModelFor(0, me.name, 0.08);
-  hostP.ready = true; hostP.alive = true; hostP.hp = 100; hostP.life = 1;
-  hostP.pos.set(SPAWNS[0][0], 0, SPAWNS[0][1]); hostP.yaw = spawnYaw(SPAWNS[0][0], SPAWNS[0][1]);
-  me.pos.set(SPAWNS[0][0], 0, SPAWNS[0][1]); me.yaw = hostP.yaw; me.alive = true; me.hp = 100; me.life = 1;
-  hostPeer = new Peer(PREFIX+code, PEER_CONFIG);
-  hostPeer.on('open', ()=>{
-    $('code').textContent=code; $('codeBox').classList.remove('hidden');
-    setStatus('Wachten op spelers (max 10)… deel de code.','wait');
-  });
-  hostPeer.on('connection', conn=>{
-    if(clients.size >= MAX_PLAYERS-1){ conn.on('open',()=>{ conn.send({t:'full'}); setTimeout(()=>conn.close(),300); }); return; }
-    const pid = 1 + clients.size;
-    clients.set(conn.peer, conn);
-    conn.on('open', ()=>{
-      const name = (conn.metadata && conn.metadata.name) || ('SPELER '+pid);
-      const p = createModelFor(pid, name, (pid*0.11)%1);
-      p.ready = true; p.alive = true; p.hp = 100; p.life = 1;
-      p.pos.set(SPAWNS[pid%SPAWNS.length][0], 0, SPAWNS[pid%SPAWNS.length][1]);
-      conn.send({ t:'welcome', id: pid, code: code, spawn: [p.pos.x, p.pos.z], roster: rosterSnapshot() });
-      broadcast({ t:'join', id: pid, name, x: p.pos.x, z: p.pos.z });
-      broadcast(['world', [...players.values()].map(p=>[p.id, +p.pos.x.toFixed(2), +p.pos.y.toFixed(2), +p.pos.z.toFixed(2), +p.yaw.toFixed(2), +p.pitch.toFixed(2), p.flags||0, p.hp||100, p.alive?1:0, p.kills||0])]);
-      updateScoreHud();
-    });
-    conn.on('data', d=>handleClientMsg(pid, d));
-    conn.on('close', ()=>{
-      clients.delete(conn.peer);
-      const p = players.get(pid); if(p && p.model) scene.remove(p.model.root);
-      players.delete(pid);
-      broadcast({ t:'leave', id: pid });
-      updateScoreHud();
-    });
-  });
-  hostPeer.on('error', e=>{ if(e.type==='unavailable-id'){ hostStart(); } else setStatus('Netwerkfout: '+e.type,'err'); });
-}
-
-function hostJoin(){
-  const code=$('joinInput').value.trim().toUpperCase();
-  if(code.length!==5){ setStatus('Vul een code van 5 tekens in.','err'); return; }
-  initAudio(); destroyNet(); mode='client';
-  $('hostBtn').disabled=$('joinBtn').disabled=$('soloBtn').disabled=$('joinInput').disabled=true;
-  $('cancelBtn').classList.remove('hidden');
-  setStatus('Verbinden met '+code+'…','wait');
-  myPeer = new Peer(PEER_CONFIG);
-  myPeer.on('open', ()=>{
-    hostConn = myPeer.connect(PREFIX+code, { reliable: true, metadata: { name: $('nameInput').value.trim().toUpperCase() || 'SPELER', token } });
-    hostConn.on('open', ()=>{
-      $('lobby').classList.add('hidden'); $('hud').classList.remove('hidden');
-      inMatch = true; connected = true; showPause();
-    });
-    hostConn.on('data', d=>handleHostMsg(d));
-    hostConn.on('close', ()=> toLobby('Verbinding met host verbroken.','err'));
-    hostConn.on('error', ()=> toLobby('Verbindingsfout.','err'));
-  });
-  myPeer.on('error', e=> toLobby('Netwerkfout: '+e.type,'err'));
-}
-
-function handleClientMsg(pid, d){
-  if(Array.isArray(d) && d[0]==='s'){
-    const p = players.get(pid); if(!p) return;
-    p.snaps.push({ t:d[2], x:d[3], y:d[4], z:d[5], yaw:d[6], pitch:d[7], flags:d[8], life:d[9] });
-    if(p.snaps.length>30) p.snaps.shift();
-    return;
-  }
-  if(d && d.t==='shot'){
-    if(d.target && d.part) applyDamage(pid, d.target, d.part, d.life);
-    broadcast(d);
-  } else if(d && (d.t==='slide' || d.t==='reload')){
-    broadcast(d);
-  }
-}
-
-function handleHostMsg(d){
-  if(!d) return;
-  if(Array.isArray(d) && d[0]==='world'){
-    const arr = d[1];
-    for(const item of arr){
-      const [id, x,y,z, yaw, pitch, flags, hp, alive, kills] = item;
-      if(id===myId) continue;
-      let p = players.get(id);
-      if(!p){ p = createModelFor(id, 'SPELER '+id, (id*0.11)%1); p.ready=true; }
-      p.pos.set(x,y,z); p.yaw=yaw; p.pitch=pitch; p.flags=flags; p.hp=hp; p.alive=!!alive; p.kills=kills;
-    }
-    updateScoreHud();
-  } else if(d.t==='welcome'){
-    myId = d.id;
-    players.clear();
-    const selfP = { id:myId, name: $('nameInput').value.trim().toUpperCase() || 'JIJ', kills:0, alive:true, model:null, pos:new THREE.Vector3(0,0,0), hp:100, life:1, ready:true };
-    players.set(myId, selfP);
-    me.pos.set(d.spawn[0], 0, d.spawn[1]); me.yaw = spawnYaw(d.spawn[0], d.spawn[1]); me.alive=true; me.hp=100; me.life=1;
-    if(Array.isArray(d.roster)){
-      for(const r of d.roster){
-        const [id, name, x, z, hp, alive, kills] = r;
-        if(id===myId) continue;
-        const p = createModelFor(id, name, (id*0.11)%1);
-        p.ready = true; p.alive = !!alive; p.hp = hp||100; p.kills = kills||0;
-        p.pos.set(x,0,z); p.yaw = spawnYaw(x,z);
-      }
-    }
-    updateScoreHud();
-    banner('MATCH GESTART');
-    if(!locked()) showPause();
-  } else if(d.t==='join'){
-    if(d.id!==myId){
-      let p = players.get(d.id);
-      if(!p){ p = createModelFor(d.id, d.name, (d.id*0.11)%1); }
-      p.ready = true; p.alive = true; p.hp = 100;
-      if(typeof d.x==='number') p.pos.set(d.x,0,d.z);
-      updateScoreHud(); banner(d.name+' is toegetreden');
-    }
-  } else if(d.t==='leave'){
-    const p=players.get(d.id); if(p && p.model){ scene.remove(p.model.root); } players.delete(d.id); updateScoreHud();
-  } else if(d.t==='dmg'){
-    if(d.target===myId){ me.hp=d.hp; dmgT=.6; sfx('hurt'); } else { const p=players.get(d.target); if(p) p.hp=d.hp; }
-  } else if(d.t==='kill'){
-    if(d.target===myId){ me.alive=false; me.hp=0; banner('UITGESCHAKELD',1.5); }
-    else { const p=players.get(d.target); if(p){ p.alive=false; } sfx('kill'); banner(d.head?'HOOFDSCHOT':'KILL',1); }
-  } else if(d.t==='respawn'){
-    if(d.id===myId){ me.pos.set(d.x,0,d.z); me.yaw=spawnYaw(d.x,d.z); me.alive=true; me.hp=100; }
-    else { const p=players.get(d.id); if(p){ p.pos.set(d.x,0,d.z); p.alive=true; p.hp=100; } }
-  } else if(d.t==='over'){
-    matchOver=true; $('overTitle').textContent=d.winner===myId?'GEWONNEN':'VERLOREN'; $('overSub').textContent='Winnaar: '+d.name; $('over').classList.remove('hidden'); $('pause').classList.add('hidden'); if(locked()) document.exitPointerLock();
-  }
-}
-
-function applyDamage(shooterId, targetId, part, life){
-  const tp = players.get(targetId); if(!tp || !tp.alive) return;
-  if(tp.life !== life) return;
-  const dmg = DMG[part]||10;
-  tp.hp = Math.max(0, tp.hp - dmg);
-  broadcast({ t:'dmg', target: targetId, hp: tp.hp });
-  if(tp.hp<=0){
-    tp.alive=false; tp.kills = tp.kills||0;
-    const sp = players.get(shooterId); if(sp) sp.kills = (sp.kills||0)+1;
-    broadcast({ t:'kill', target: targetId, head: part==='head', killer: shooterId });
-    updateScoreHud();
-    if((sp&&sp.kills>=KILL_LIMIT)){ broadcast({ t:'over', winner: shooterId, name: sp.name }); }
-    else setTimeout(()=>{
-      if(!inMatch) return;
-      const s = SPAWNS[Math.floor(Math.random()*SPAWNS.length)];
-      tp.alive=true; tp.hp=100; tp.life++;
-      broadcast({ t:'respawn', id: targetId, x:s[0], z:s[1], life:tp.life });
-    }, RESPAWN_MS);
-  }
-}
-
 function startSolo(){
-  initAudio(); destroyNet(); mode='solo'; inMatch=true; connected=true; myId=0;
+  initAudio(); destroyNet(); mode='solo'; inMatch=true; connected=true; myId='local';
   $('lobby').classList.add('hidden'); $('hud').classList.remove('hidden');
-  players.clear();
-  players.set(0, { id:0, name:'JIJ', kills:0, alive:true, model:null, pos:new THREE.Vector3(0,0,21), hp:100, life:1, ready:true });
-  const foe=createModelFor(1,'BOT',0.3); foe.ready=true; foe.alive=true; foe.hp=100; foe.life=1; foe.pos.set(2,0,7);
+  const bot = ensureRemote('bot1', 'BOT');
+  if(bot){ bot.pos.set(2,0,7); bot.yaw = Math.PI; }
+  scores.clear(); scores.set(myId, { name: 'JIJ', kills: 0, alive: true }); scores.set('bot1', { name: 'BOT', kills: 0, alive: true });
   updateScoreHud(); showPause();
 }
 
@@ -657,7 +714,6 @@ document.addEventListener('mousemove', e=>{ if(!locked()||!me.alive) return; con
 document.addEventListener('contextmenu', e=>e.preventDefault());
 window.addEventListener('resize', ()=>{ const w=window.innerWidth,h=Math.max(1,window.innerHeight); renderer.setSize(w,h,false); camera.aspect=vmCamera.aspect=w/h; camera.updateProjectionMatrix(); vmCamera.updateProjectionMatrix(); lastGap=-1; });
 
-/* Loop */
 let last=performance.now(), acc=0, orbit=0, netLabelAt=0;
 function frame(now){
   requestAnimationFrame(frame);
@@ -669,35 +725,41 @@ function frame(now){
   }
   acc+=dt; while(acc>=STEP){ physics(STEP); acc-=STEP; }
   updateView(dt, acc/STEP);
-  for(const p of players.values()){
-    if(p.id===myId || !p.model) continue;
-    p.model.root.visible = p.ready && inMatch;
-    if(!p.model.root.visible) continue;
-    if(mode==='host'){ if(p.snaps.length){ const a=p.snaps[p.snaps.length-1]; p.pos.set(a.x,a.y,a.z); p.yaw=a.yaw; p.pitch=a.pitch; p.flags=a.flags; } }
-    p.model.root.position.copy(p.pos); p.model.root.rotation.y=p.yaw;
-    p.model.pelvis.position.y=.95; p.model.chest.rotation.x=p.pitch*.35; p.model.head.rotation.x=p.pitch*.35;
+
+  netSendTimer -= dt;
+  if(netSendTimer <= 0){
+    netSendTimer = 1/SEND_HZ;
+    const msg = { t:'state', name: me.name, x:+me.pos.x.toFixed(2), y:+me.pos.y.toFixed(2), z:+me.pos.z.toFixed(2), yaw:+me.yaw.toFixed(2), pitch:+me.pitch.toFixed(2), flags:(me.slide>0?1:0)|(me.grounded?0:2) };
+    if(mode==='client') sendToHost(msg);
+    else if(mode==='host') broadcast({...msg, id: myId});
   }
-  if(mode==='host' && connected){
-    worldTimer -= dt;
-    if(worldTimer<=0){
-      worldTimer = 1/WORLD_HZ;
-      const snap = [];
-      for(const p of players.values()){
-        if(p.id===myId){ snap.push([0, +me.pos.x.toFixed(2), +me.pos.y.toFixed(2), +me.pos.z.toFixed(2), +me.yaw.toFixed(2), +me.pitch.toFixed(2), (me.slide>0?1:0)|(me.grounded?0:2), me.hp, me.alive?1:0, p.kills||0]); }
-        else { snap.push([p.id, +p.pos.x.toFixed(2), +p.pos.y.toFixed(2), +p.pos.z.toFixed(2), +p.yaw.toFixed(2), +p.pitch.toFixed(2), p.flags||0, p.hp||100, p.alive?1:0, p.kills||0]); }
-      }
-      broadcast(['world', snap]);
+
+  // Update remote modellen + death animatie
+  for(const r of remote.values()){
+    if(r.id === myId) continue;
+    if(!r.model) continue;
+    r.model.root.visible = inMatch;
+    r.model.root.position.copy(r.pos);
+    if(r.alive){
+      r.model.root.rotation.set(0, r.yaw, 0);
+      r.model.root.position.y = r.pos.y;
+      r.model.pelvis.position.y = .95;
+      r.model.chest.rotation.x = r.pitch*.35;
+      r.model.head.rotation.x = r.pitch*.35;
+      r.deathT = 0;
+    } else {
+      r.deathT = Math.min(1, r.deathT + dt*2.5);
+      const k = r.deathT;
+      r.model.root.rotation.set(k*1.4, r.yaw, 0);
+      r.model.root.position.y = r.pos.y - k*0.7;
     }
   }
-  if(mode==='client' && connected && hostConn && hostConn.open){
-    sendTimer -= dt;
-    if(sendTimer<=0){ sendTimer=1/SEND_HZ; hostConn.send(['s', ++seq, Math.round(now), +me.pos.x.toFixed(2), +me.pos.y.toFixed(2), +me.pos.z.toFixed(2), +me.yaw.toFixed(2), +me.pitch.toFixed(2), (me.slide>0?1:0)|(me.grounded?0:2), me.life]); }
-  }
+
   updateEffects(dt);
   muzzleLight.intensity=0;
   if(me.flash>0&&me.alive){ muzzleLight.position.set(.15,-.1,-.9).applyEuler(camera.rotation).add(camera.position); muzzleLight.intensity=14; }
   updateHud(dt);
-  if(now>netLabelAt){ netLabelAt=now+500; setText('net', mode==='solo'?'OEFENMODUS':(mode==='host'?'HOST':'GAST')+' · '+(connected?'ONLINE':'OFFLINE')); }
+  if(now>netLabelAt){ netLabelAt=now+500; setText('net', mode==='solo'?'OEFENMODUS':(mode==='host'?'HOST':'GAST')+' · '+(connected?'ONLINE':'OFFLINE')+' · '+remote.size+' spelers'); }
   renderer.render(scene,camera); renderer.clearDepth(); renderer.render(vmScene,vmCamera);
 }
 
@@ -706,11 +768,16 @@ $('joinBtn').onclick = hostJoin;
 $('soloBtn').onclick = startSolo;
 $('cancelBtn').onclick = ()=>toLobby('Geannuleerd.');
 $('resumeBtn').onclick = lock;
-$('leaveBtn').onclick = ()=>{ if(hostConn) hostConn.close(); toLobby('Match verlaten.'); };
+$('leaveBtn').onclick = ()=>{ sendToHost({t:'leave'}); toLobby('Match verlaten.'); };
 $('overLeaveBtn').onclick = ()=>toLobby('Terug naar lobby.');
-$('rematchBtn').onclick = ()=>{ if(mode==='host'){ for(const p of players.values()){ p.kills=0; p.alive=true; p.hp=100; } updateScoreHud(); $('over').classList.add('hidden'); } lock(); };
+$('rematchBtn').onclick = ()=>{ lock(); };
 $('copyBtn').onclick = ()=>{ navigator.clipboard.writeText($('code').textContent); $('copyBtn').textContent='Gekopieerd'; setTimeout(()=>$('copyBtn').textContent='Kopieer',1500); };
 $('fsBtn').onclick = async ()=>{ try{ if(document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); }catch(e){} };
+
+function setSens(v){ sensitivity = clamp(+v||1, .2, 3); for(const el of document.querySelectorAll('.sens')) el.value = sensitivity; for(const el of document.querySelectorAll('.sensVal')) el.textContent = sensitivity.toFixed(2); try{ localStorage.setItem('vakwerk-sens', sensitivity); }catch(e){} }
+let saved = 1; try{ saved = localStorage.getItem('vakwerk-sens') || 1; }catch(e){}
+setSens(saved);
+for(const el of document.querySelectorAll('.sens')) el.addEventListener('input', ()=> setSens(el.value));
 
 setStatus('Klaar. Host een match (2-10 spelers) of join met een code.','ok');
 requestAnimationFrame(frame);
