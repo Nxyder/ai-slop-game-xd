@@ -1,0 +1,48 @@
+/* ============ TEXTURES ============ */
+const TEX = 512;
+function hash(x,y,s){ let h=(x*374761393+y*668265263+s*2147483647)|0; h=Math.imul(h^(h>>>13),1274126177); return ((h^(h>>>16))>>>0)/4294967295; }
+function noise(x,y,cx,cy,seed){ const fx=x/TEX*cx,fy=y/TEX*cy,ix=Math.floor(fx),iy=Math.floor(fy); let tx=fx-ix,ty=fy-iy; tx=tx*tx*(3-2*tx); ty=ty*ty*(3-2*ty); const x1=(ix+1)%cx,y1=(iy+1)%cy; return lerp(lerp(hash(ix%cx,iy%cy,seed),hash(x1,iy%cy,seed),tx), lerp(hash(ix%cx,y1,seed),hash(x1,y1,seed),tx),ty); }
+function canvasTexture(data,color){ const c=document.createElement('canvas'); c.width=c.height=TEX; c.getContext('2d').putImageData(data,0,0); const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy()); if(color) t.colorSpace=THREE.SRGBColorSpace; return t; }
+function makeMaps(fn){ const tmp=document.createElement('canvas').getContext('2d'); const col=tmp.createImageData(TEX,TEX),rou=tmp.createImageData(TEX,TEX),bmp=tmp.createImageData(TEX,TEX); const out=[0,0,0,0,0]; for(let y=0,i=0;y<TEX;y++) for(let x=0;x<TEX;x++,i+=4){ fn(x,y,out); col.data[i]=out[0]; col.data[i+1]=out[1]; col.data[i+2]=out[2]; rou.data[i]=rou.data[i+1]=rou.data[i+2]=out[3]; bmp.data[i]=bmp.data[i+1]=bmp.data[i+2]=out[4]; col.data[i+3]=rou.data[i+3]=bmp.data[i+3]=255; } return { map:canvasTexture(col,true), roughnessMap:canvasTexture(rou), bumpMap:canvasTexture(bmp) }; }
+function concrete(base,seed,seam){ return makeMaps((x,y,o)=>{ const blotch=(noise(x,y,5,5,seed)-.5)*22+(noise(x,y,17,17,seed+1)-.5)*12; const grain=(hash(x,y,seed+2)-.5)*16; const pit=noise(x,y,128,128,seed+3)>.84?-24:0; const ex=Math.min(x%seam,seam-x%seam),ey=Math.min(y%seam,seam-y%seam); const groove=Math.min(ex,ey)<2; const bx=x%seam,by=y%seam; const tie=Math.hypot(Math.min(bx,seam-bx)-26,Math.min(by,seam-by)-26)<5; const v=blotch+grain+pit+(groove?-48:0)+(tie?-34:0); o[0]=base[0]+v; o[1]=base[1]+v; o[2]=base[2]+v; o[3]=222+grain-blotch; o[4]=150+grain+pit*2+(groove?-90:0)+(tie?-60:0); }); }
+function brushedMetal(){ return makeMaps((x,y,o)=>{ const streak=(noise(x,y,3,256,41)-.5)*30+(noise(x,y,12,512,42)-.5)*20; const edge=Math.min(x,y,TEX-1-x,TEX-1-y); const frame=edge<26,gap=edge>=26&&edge<31; const rx=Math.min(x,TEX-1-x),ry=Math.min(y,TEX-1-y); const rivet=Math.hypot(rx-13,ry-13)<6||(frame&&((rx-13)**2+((y%128)-64)**2<25)); const v=streak+(frame?14:0)+(gap?-45:0)+(rivet?30:0); o[0]=122+v; o[1]=130+v; o[2]=138+v; o[3]=108-streak*1.4+(gap?80:0); o[4]=128+streak*.5+(frame?30:0)+(gap?-80:0)+(rivet?70:0); }); }
+function hazard(){ return makeMaps((x,y,o)=>{ const yellow=((x+y)%128)<64; const wear=noise(x,y,24,24,71),grain=(hash(x,y,72)-.5)*14; const chip=wear>.74?1:0; const c=chip?[128,130,130]:yellow?[220,166,30]:[38,40,43]; o[0]=c[0]+grain; o[1]=c[1]+grain; o[2]=c[2]+grain; o[3]=chip?220:160+grain; o[4]=chip?100:140+grain; }); }
+
+const TEX_CONCRETE = concrete([186,190,193],3,256);
+const TEX_FLOOR = concrete([150,153,154],19,256);
+const TEX_DARK = concrete([98,105,112],31,512);
+const TEX_METAL = brushedMetal();
+const TEX_HAZARD = hazard();
+
+function worldMat(texData, tint = 0xffffff, metalness = 0) {
+  return new THREE.ShaderMaterial({
+    vertexShader: WORLD_VERT,
+    fragmentShader: WORLD_FRAG,
+    uniforms: {
+      ...SHADER_UNIFORMS,
+      uMap: { value: texData.map },
+      uRoughnessMap: { value: texData.roughnessMap },
+      uBumpMap: { value: texData.bumpMap },
+      uTint: { value: new THREE.Color(tint) },
+      uMetalness: { value: metalness }
+    }
+  });
+}
+
+const MAT = {
+  wall: worldMat(TEX_CONCRETE),
+  floor: worldMat(TEX_FLOOR),
+  dark: worldMat(TEX_DARK),
+  metal: worldMat(TEX_METAL, 0xffffff, 0.6),
+  hazard: worldMat(TEX_HAZARD),
+  accent: worldMat({ map: null, roughnessMap: null, bumpMap: null }, 0xe8701a, 0)
+};
+{
+  const c = document.createElement('canvas'); c.width = c.height = 4;
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0,0,4,4);
+  const t = new THREE.CanvasTexture(c);
+  MAT.accent.uniforms.uMap.value = t;
+  MAT.accent.uniforms.uRoughnessMap.value = t;
+  MAT.accent.uniforms.uBumpMap.value = t;
+}
+
