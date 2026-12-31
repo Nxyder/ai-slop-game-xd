@@ -6,7 +6,8 @@ A 3D first-person shooter that runs in the browser. The whole game is one file: 
 
 - Free-for-all matches for 2 to 10 players
 - Online play with room codes (PeerJS)
-- Solo practice mode
+- Solo practice mode against 5 AI bots that patrol, strafe, shoot back, die and respawn
+- Kill feed and live scoreboard in solo mode too
 - Movement: walk, jump, slide, crouch, aim down sights
 - Karabijn VW-4 rifle with 30 rounds per magazine
 - Damage by body part: head 60, torso 26, limbs 19
@@ -21,7 +22,7 @@ The UI is in Dutch.
 1. Open `index.html` in a modern browser. Serve it over HTTP/HTTPS (for example with a static host or a local server), because the game loads modules from a CDN.
 2. Click **Host Match** to create a room. Share the 5-character room code.
 3. Other players enter the code and click **Join**.
-4. Or click **Oefenen (alleen)** to practice alone.
+4. Or click **Oefenen (tegen 5 bots)** to play a full free-for-all against 5 bots. First to 25 kills wins, just like online.
 
 ## Controls
 
