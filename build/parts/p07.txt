@@ -1,0 +1,109 @@
+/* ============ EFFECTEN ============ */
+const bullets = [];
+let bulletIdCounter = 0;
+
+const bulletMeshPool = [];
+const BULLET_VIS_MAX = 64;
+{
+  const g = new THREE.SphereGeometry(0.018, 6, 4);
+  const m = new THREE.MeshBasicMaterial({ color: 0xfff2c8 });
+  for (let i = 0; i < BULLET_VIS_MAX; i++) {
+    const mesh = new THREE.Mesh(g, m);
+    mesh.visible = false;
+    scene.add(mesh);
+    bulletMeshPool.push({ mesh, bulletId: -1 });
+  }
+}
+let bulletVisIdx = 0;
+
+function acquireBulletVis(bulletId) {
+  for (let i = 0; i < bulletMeshPool.length; i++) {
+    const v = bulletMeshPool[bulletVisIdx++ % BULLET_VIS_MAX];
+    if (v.bulletId === -1) { v.bulletId = bulletId; return v; }
+  }
+  const v = bulletMeshPool[bulletVisIdx++ % BULLET_VIS_MAX];
+  v.bulletId = bulletId;
+  return v;
+}
+function releaseBulletVis(v) {
+  if (v) { v.mesh.visible = false; v.bulletId = -1; }
+}
+
+const tracerPool = [];
+const TRACER_MAX = 48;
+{
+  const g = new THREE.BoxGeometry(0.014, 0.014, 1);
+  for (let i = 0; i < TRACER_MAX; i++) {
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffe2a8, transparent: true, depthWrite: false, opacity: 0.9 }));
+    m.visible = false;
+    m.matrixAutoUpdate = false;
+    scene.add(m);
+    tracerPool.push({ mesh: m, life: 0 });
+  }
+}
+let tracerPoolIdx = 0;
+const _tMid = new THREE.Vector3();
+const _tDir = new THREE.Vector3();
+const _tUp = new THREE.Vector3(0, 0, 1);
+
+function drawTracer(from, to, life = 0.06) {
+  const len = from.distanceTo(to);
+  if (len < 0.03) return;
+  const t = tracerPool[tracerPoolIdx++ % TRACER_MAX];
+  _tMid.copy(from).add(to).multiplyScalar(0.5);
+  _tDir.copy(to).sub(from).normalize();
+  t.mesh.position.copy(_tMid);
+  t.mesh.scale.set(1, 1, len);
+  t.mesh.quaternion.setFromUnitVectors(_tUp, _tDir);
+  t.mesh.updateMatrix();
+  t.mesh.visible = true;
+  t.mesh.material.opacity = 0.9;
+  t.life = life;
+}
+
+const _muzzleWorld = new THREE.Vector3();
+function getMuzzleWorld() {
+  camera.updateMatrixWorld();
+  gunGroup.updateMatrix();
+  _muzzleWorld.set(0, 0.008, -0.70);
+  _muzzleWorld.applyMatrix4(gunGroup.matrix);
+  _muzzleWorld.applyMatrix4(camera.matrixWorld);
+  return _muzzleWorld;
+}
+
+const MAX_MARKS=64, MAX_SPARKS=120;
+const marks=new THREE.InstancedMesh(new THREE.CircleGeometry(.045,6),new THREE.MeshBasicMaterial({color:0x1b1d20,polygonOffset:true,polygonOffsetFactor:-2}),MAX_MARKS);
+const sparkMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(.035,.035,.035),new THREE.MeshBasicMaterial({color:0xffffff}),MAX_SPARKS);
+marks.frustumCulled=sparkMesh.frustumCulled=false; scene.add(marks,sparkMesh);
+const sparks=[], sparkColor=new THREE.Color(); let markIdx=0,sparkIdx=0;
+tmpObj.scale.set(0,0,0); tmpObj.updateMatrix();
+for(let i=0;i<MAX_MARKS;i++) marks.setMatrixAt(i,tmpObj.matrix);
+for(let i=0;i<MAX_SPARKS;i++){ sparkMesh.setMatrixAt(i,tmpObj.matrix); sparkMesh.setColorAt(i,sparkColor.set(0xffffff)); sparks.push({p:new THREE.Vector3(),v:new THREE.Vector3(),life:0}); }
+tmpObj.scale.set(1,1,1);
+const lookTarget=new THREE.Vector3();
+function addMark(point,normal){ tmpObj.position.copy(point).addScaledVector(normal,.004); tmpObj.lookAt(lookTarget.copy(tmpObj.position).add(normal)); tmpObj.updateMatrix(); marks.setMatrixAt(markIdx++%MAX_MARKS,tmpObj.matrix); marks.instanceMatrix.needsUpdate=true; }
+function addSparks(point,normal,color,count){ for(let i=0;i<count;i++){ const k=sparkIdx++%MAX_SPARKS,s=sparks[k]; s.p.copy(point); s.v.set(Math.random()-.5,Math.random()-.3,Math.random()-.5).multiplyScalar(4).addScaledVector(normal,2); s.life=.25+Math.random()*.2; sparkMesh.setColorAt(k,sparkColor.set(color)); } sparkMesh.instanceColor.needsUpdate=true; }
+let sparksLive=false;
+
+function updateEffects(dt){
+  for(const t of tracerPool) if(t.life>0){
+    t.life-=dt;
+    t.mesh.material.opacity = clamp(t.life/0.06,0,1)*0.9;
+    if(t.life<=0) t.mesh.visible=false;
+  }
+  let any=false;
+  for(let i=0;i<MAX_SPARKS;i++){
+    const s=sparks[i];
+    if(s.life<=0) continue;
+    any=true;
+    s.life-=dt; s.v.y-=12*dt; s.p.addScaledVector(s.v,dt);
+    tmpObj.position.copy(s.p); tmpObj.rotation.set(0,0,0);
+    tmpObj.scale.setScalar(s.life>0?1:0);
+    tmpObj.updateMatrix();
+    sparkMesh.setMatrixAt(i,tmpObj.matrix);
+  }
+  if(any||sparksLive) sparkMesh.instanceMatrix.needsUpdate=true;
+  sparksLive=any;
+  tmpObj.scale.set(1,1,1);
+}
+
