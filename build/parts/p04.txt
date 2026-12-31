@@ -1,0 +1,111 @@
+/* ============ ARENA ============ */
+const HALF_X = 18, HALF_Z = 24;
+const solids = [];
+const buffers = {};
+function buf(name){ return buffers[name] || (buffers[name]={p:[],n:[],u:[]}); }
+function face(name,pts,n,tile){ const [a,b,c]=pts; const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2]; if((uy*vz-uz*vy)*n[0]+(uz*vx-ux*vz)*n[1]+(ux*vy-uy*vx)*n[2]<0) pts=[...pts].reverse(); const B=buf(name),ax=Math.abs(n[0]),ay=Math.abs(n[1]),az=Math.abs(n[2]); for(let i=1;i<pts.length-1;i++) for(const p of [pts[0],pts[i],pts[i+1]]){ B.p.push(p[0],p[1],p[2]); B.n.push(n[0],n[1],n[2]); if(ay>=ax&&ay>=az) B.u.push(p[0]/tile,p[2]/tile); else if(ax>az) B.u.push(p[2]/tile,p[1]/tile); else B.u.push(p[0]/tile,p[1]/tile); } }
+const TILE = { wall:4, floor:4, dark:4, metal:1.2, hazard:1, accent:1 };
+function visualBox(mat,x0,y0,z0,x1,y1,z1){ const t=TILE[mat]; face(mat,[[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]],[0,1,0],t); face(mat,[[x0,y0,z0],[x0,y1,z0],[x0,y1,z1],[x0,y0,z1]],[-1,0,0],t); face(mat,[[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[x1,y0,z1]],[1,0,0],t); face(mat,[[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0]],[0,0,-1],t); face(mat,[[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]],[0,0,1],t); }
+function box(mat,cx,cz,w,d,h,y=0,trim=false){ const s={x0:cx-w/2,x1:cx+w/2,y0:y,y1:y+h,z0:cz-d/2,z1:cz+d/2,ramp:null}; solids.push(s); visualBox(mat,s.x0,s.y0,s.z0,s.x1,s.y1,s.z1); if(trim) visualBox('hazard',s.x0-.012,s.y1-.13,s.z0-.012,s.x1+.012,s.y1+.006,s.z1+.012); }
+function ramp(x0,x1,z0,z1,hA,hB){ solids.push({x0,x1,z0,z1,y0:0,y1:Math.max(hA,hB),ramp:{hA,hB,k:(hB-hA)/(z1-z0)}}); const len=Math.hypot(z1-z0,hB-hA); const n=[0,(z1-z0)/len,-(hB-hA)/len]; face('dark',[[x0,hA,z0],[x1,hA,z0],[x1,hB,z1],[x0,hB,z1]],n,4); for(const [x,nx] of [[x0,-1],[x1,1]]){ const pts=[[x,0,z0],[x,0,z1]]; if(hB>0) pts.push([x,hB,z1]); if(hA>0) pts.push([x,hA,z0]); face('wall',pts,[nx,0,0],4); } const x=x0<0?x1-.18:x0; face('hazard',[[x,hA+.008,z0],[x+.18,hA+.008,z0],[x+.18,hB+.008,z1],[x,hB+.008,z1]],n,1); }
+function mirrored(mat,cx,cz,w,d,h,y=0,trim=false){ box(mat,cx,cz,w,d,h,y,trim); box(mat,-cx,-cz,w,d,h,y,trim); }
+const worldMeshes = [];
+function buildArena(){
+  face('floor',[[-HALF_X,0,-HALF_Z],[HALF_X,0,-HALF_Z],[HALF_X,0,HALF_Z],[-HALF_X,0,HALF_Z]],[0,1,0],4);
+  mirrored('wall',0,HALF_Z+.5,HALF_X*2+2,1,6); mirrored('wall',HALF_X+.5,0,1,HALF_Z*2,6);
+  mirrored('dark',15.25,0,5.5,12,2.2);
+  ramp(12.5,18,-13,-6,0,2.2); ramp(12.5,18,6,13,2.2,0); ramp(-18,-12.5,-13,-6,0,2.2); ramp(-18,-12.5,6,13,2.2,0);
+  mirrored('metal',13.1,0,1.2,3.2,1.0,2.2,true);
+  box('wall',0,0,1.4,6,3.2); visualBox('accent',-.72,2.55,-3.02,.72,2.75,3.02);
+  mirrored('wall',6.2,3.2,4.4,1,3); mirrored('metal',3.6,-3.8,1.6,1.6,1.2,0,true); mirrored('metal',9.2,-2.2,1.5,1.5,1.5);
+  mirrored('wall',0,10.5,5,.8,1.2,0,true); mirrored('wall',8,11.5,.9,4,2.6);
+  mirrored('metal',-7,8.5,2.4,1.4,1.2,0,true); mirrored('metal',-8.4,9,.9,.9,2.1);
+  mirrored('dark',-4.5,16,3.6,1,2.6); mirrored('metal',6.4,17.4,1.4,1.4,1.2); mirrored('metal',12,18.5,1.4,3,1.4,0,true);
+  for(const z of [-20.5,0,20.5]) visualBox('accent',-3,0,z-.06,3,.006,z+.06);
+  for(const x of [-12.4,12.4]) visualBox('hazard',x-.12,0,-13,x+.12,.008,13);
+  for(let z=-20;z<=20;z+=8) for(const x of [-18,17.88]) visualBox('metal',x,2.3,z-.25,x+.12,6,z+.25);
+
+  for(const name in buffers){
+    const B = buffers[name];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(B.p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(B.n, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(B.u, 2));
+    g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, MAT[name]);
+    m.matrixAutoUpdate = false;
+    m.frustumCulled = true;
+    worldMeshes.push(m);
+    scene.add(m);
+  }
+}
+buildArena();
+{
+  const allP = [], allN = [];
+  for(const name in buffers){ const B = buffers[name]; for(let i=0;i<B.p.length;i++) allP.push(B.p[i]); for(let i=0;i<B.n.length;i++) allN.push(B.n[i]); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(allP, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(allN, 3));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide }));
+  m.frustumCulled = false;
+  shadowScene.add(m);
+}
+
+/* ============ SPAWNS & PHYSICS ============ */
+const SPAWNS = [[0,21],[-11,21],[15.5,20.5],[-15,15],[9,21.5],[-3,13.5],[0,-21],[11,-21],[-15.5,-20.5],[15,-15]];
+const spawnYaw = (x,z) => Math.atan2(x,z);
+function rampHeight(s,z){ const zz=clamp(s.ramp.k>0?z+RADIUS*.5:z-RADIUS*.5,s.z0,s.z1); return s.ramp.hA+s.ramp.k*(zz-s.z0); }
+const overlapsXZ = (s,x,z) => x+RADIUS>s.x0 && x-RADIUS<s.x1 && z+RADIUS>s.z0 && z-RADIUS<s.z1;
+function topAt(s,z){ return s.ramp ? rampHeight(s,z) : s.y1; }
+function blocked(x,y,z,h){ for(const s of solids) if(overlapsXZ(s,x,z) && y<topAt(s,z)-1e-4 && y+h>s.y0+1e-4) return true; return false; }
+function groundAt(x,z,y){ let g=0; for(const s of solids) if(overlapsXZ(s,x,z)){ const t=topAt(s,z); if(t<=y+STEP_UP && t>g) g=t; } return g; }
+
+function tryMove(p, nx, nz) {
+  const h = p.height;
+  let lift = p.pos.y, blockedAll = false;
+  for (const s of solids) {
+    if (!overlapsXZ(s, nx, nz)) continue;
+    const t = topAt(s, nz);
+    if (p.pos.y >= t - 1e-4 || p.pos.y + h <= s.y0) continue;
+    if (t - p.pos.y <= STEP_UP && (p.grounded || s.ramp)) lift = Math.max(lift, t);
+    else { blockedAll = true; break; }
+  }
+  if (blockedAll) {
+    let lx = p.pos.y, freeX = true;
+    for (const s of solids) {
+      if (!overlapsXZ(s, nx, p.pos.z)) continue;
+      const t = topAt(s, p.pos.z);
+      if (p.pos.y >= t - 1e-4 || p.pos.y + h <= s.y0) continue;
+      if (t - p.pos.y <= STEP_UP && (p.grounded || s.ramp)) lx = Math.max(lx, t);
+      else { freeX = false; break; }
+    }
+    let lz = p.pos.y, freeZ = true;
+    for (const s of solids) {
+      if (!overlapsXZ(s, p.pos.x, nz)) continue;
+      const t = topAt(s, nz);
+      if (p.pos.y >= t - 1e-4 || p.pos.y + h <= s.y0) continue;
+      if (t - p.pos.y <= STEP_UP && (p.grounded || s.ramp)) lz = Math.max(lz, t);
+      else { freeZ = false; break; }
+    }
+    if (freeX && !blocked(nx, lx, p.pos.z, h)) {
+      p.pos.x = nx; if (lx > p.pos.y) p.pos.y = lx;
+    } else { p.vel.x = 0; }
+    if (freeZ && !blocked(p.pos.x, lz, nz, h)) {
+      p.pos.z = nz; if (lz > p.pos.y) p.pos.y = lz;
+    } else { p.vel.z = 0; }
+    return;
+  }
+  if (!blocked(nx, lift, nz, h)) {
+    p.pos.x = nx; p.pos.z = nz; p.pos.y = lift;
+  } else {
+    if (!blocked(nx, p.pos.y, p.pos.z, h)) { p.pos.x = nx; } else p.vel.x = 0;
+    if (!blocked(p.pos.x, p.pos.y, nz, h)) { p.pos.z = nz; } else p.vel.z = 0;
+  }
+}
+function moveAxis(p,axis,delta){ if(!delta) return; const nx=axis==='x'?p.pos.x+delta:p.pos.x, nz=axis==='z'?p.pos.z+delta:p.pos.z; tryMove(p, nx, nz); }
+
+let slabT0=0, slabT1=0, slabAxis=0, slabSign=0;
+function slab(o,d,mn,mx,axis){ if(Math.abs(d)<1e-9) return o>=mn&&o<=mx; let a=(mn-o)/d,b=(mx-o)/d,sign=-1; if(a>b){ const t=a; a=b; b=t; sign=1; } if(a>slabT0){ slabT0=a; slabAxis=axis; slabSign=sign; } if(b<slabT1) slabT1=b; return slabT0<=slabT1; }
+function rayBox(ox,oy,oz,dx,dy,dz,x0,y0,z0,x1,y1,z1,maxT){ slabT0=0; slabT1=maxT; slabAxis=0; slabSign=0; if(!slab(ox,dx,x0,x1,1)||!slab(oy,dy,y0,y1,2)||!slab(oz,dz,z0,z1,3)) return Infinity; return slabT0; }
+function rayWorld(o,d,maxT,normal){ let best=maxT; if(d.y<-1e-9){ const t=-o.y/d.y; if(t>=0&&t<best){ best=t; if(normal) normal.set(0,1,0); } } for(const s of solids){ if(rayBox(o.x,o.y,o.z,d.x,d.y,d.z,s.x0,s.y0,s.z0,s.x1,s.y1,s.z1,best)>=best) continue; let t=slabT0,axis=slabAxis,sign=slabSign,slope=false; if(s.ramp){ const f=o.y-s.ramp.hA-s.ramp.k*(o.z-s.z0), g=d.y-s.ramp.k*d.z; if(Math.abs(g)<1e-9){ if(f>0) continue; } else { const tp=-f/g; if(g<0){ if(tp>t){ t=tp; slope=true; } } else if(tp<slabT1) slabT1=tp; if(t>slabT1) continue; } } if(t>=best) continue; best=t; if(normal){ if(slope) normal.set(0,1,-s.ramp.k).normalize(); else normal.set(axis===1?sign:0,axis===2?sign:0,axis===3?sign:0); } } return best; }
+
