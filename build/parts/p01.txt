@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VAKWERK — Arena (10P FFA)</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--ink:#1d2227;--steel:#4a525a;--conc:#d8dce0;--amber:#ff7a18;--line:rgba(29,34,39,.22)}
+*{box-sizing:border-box;margin:0;padding:0;border-radius:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#b9c1c8;color:var(--ink);
+ font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;user-select:none;-webkit-user-select:none}
+canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hidden{display:none!important}
+.screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(216,220,224,.82);z-index:10;overflow:auto}
+.panel{width:min(440px,92vw);background:#eef0f2;border:1px solid var(--steel);border-top:4px solid var(--amber);padding:28px;margin:auto}
+h1{font-size:30px;letter-spacing:.32em;font-weight:800}
+h2{font-size:20px;letter-spacing:.2em;font-weight:700}
+.sub{font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:var(--steel);margin:4px 0 22px}
+label{display:block;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--steel);margin:16px 0 6px}
+button,input[type=text]{font:inherit;height:40px;border:1px solid var(--steel);background:transparent;color:var(--ink);padding:0 14px}
+button{cursor:pointer;font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase}
+button:hover{background:var(--ink);color:#fff}
+button.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+button.primary:hover{background:var(--amber);border-color:var(--amber);color:var(--ink)}
+button:disabled{opacity:.4;cursor:default;pointer-events:none}
+button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:1px}
+.wide{width:100%;margin-top:8px}
+.row{display:flex;gap:8px}
+.row input{flex:1;min-width:0;text-transform:uppercase;letter-spacing:.3em;font-weight:700}
+input[type=range]{width:100%;accent-color:var(--amber)}
+#codeBox{margin-top:10px;border:1px dashed var(--steel);padding:10px 12px;display:flex;justify-content:space-between;align-items:center}
+#code{font-size:28px;font-weight:800;letter-spacing:.4em;user-select:text;-webkit-user-select:text}
+.status{margin-top:18px;border-top:1px solid var(--line);padding-top:12px;font-size:13px;min-height:32px}
+.status::before{content:"";display:inline-block;width:8px;height:8px;background:var(--steel);margin-right:8px}
+.status.ok::before{background:#2e8b57}.status.err::before{background:#c0392b}.status.wait::before{background:var(--amber)}
+.keys{font-size:12px;color:var(--steel);line-height:1.7;margin-top:14px}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:5;color:#fff}
+.box{position:absolute;background:rgba(29,34,39,.72);border:1px solid rgba(255,255,255,.28);padding:8px 16px}
+#scoreBoard{top:14px;right:18px;width:220px;font-size:11px;padding:8px 12px;max-height:50vh;overflow:hidden}
+#scoreBoard .sb-row{display:flex;justify-content:space-between;padding:2px 0;border-bottom:1px solid rgba(255,255,255,.1)}
+#scoreBoard .sb-row.me{color:var(--amber);font-weight:800}
+#scoreBoard .sb-row.dead{opacity:.45}
+#scoreBoard .sb-head{font-size:10px;letter-spacing:.2em;opacity:.7;margin-bottom:4px;border-bottom:1px solid rgba(255,255,255,.3);padding-bottom:4px}
+#hpBox{left:18px;bottom:18px;width:230px}
+#hp,#ammo{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums}
+#hpBar{height:3px;background:rgba(255,255,255,.2)}#hpFill{height:100%;background:#fff}
+#ammoBox{right:18px;bottom:18px;text-align:right;min-width:170px}
+.cap{font-size:10px;letter-spacing:.22em;opacity:.7}
+#net{position:absolute;left:18px;top:14px;font-size:11px;letter-spacing:.14em;color:var(--ink)}
+#feed{position:absolute;left:50%;top:70px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px}
+#feed div{background:rgba(29,34,39,.72);padding:5px 10px;border-left:2px solid var(--amber)}
+#cross i{position:absolute;left:50%;top:50%;background:#111;outline:1px solid rgba(255,255,255,.75)}
+#cross i.h{width:8px;height:2px;margin-top:-1px}#cross i.v{width:2px;height:8px;margin-left:-1px}
+#hit{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;opacity:0}
+#hit i{position:absolute;width:10px;height:2px;background:#fff;outline:1px solid #222}
+#hit i:nth-child(1){left:0;top:4px;transform:rotate(45deg)}#hit i:nth-child(2){right:0;top:4px;transform:rotate(-45deg)}
+#hit i:nth-child(3){left:0;bottom:4px;transform:rotate(-45deg)}#hit i:nth-child(4){right:0;bottom:4px;transform:rotate(45deg)}
+#hit.head i{background:var(--amber)}
+#dmg{position:absolute;inset:0;border:0 solid rgba(200,50,30,.55);opacity:0;border-width:14px}
+#banner{position:absolute;left:50%;top:28%;transform:translateX(-50%);text-align:center;font-size:18px;font-weight:800;letter-spacing:.24em;white-space:nowrap}
+#banner:not(:empty){background:rgba(29,34,39,.78);padding:12px 22px;border-bottom:2px solid var(--amber)}
+#scopeOverlay{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .08s linear}
+#scopeOverlay.on{opacity:1}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="net"></div>
+  <div id="scoreBoard"><div class="sb-head">SCORES</div><div id="sbList"></div></div>
+  <div id="feed"></div>
+  <div id="cross"><i class="h"></i><i class="h"></i><i class="v"></i><i class="v"></i></div>
+  <div id="hit"><i></i><i></i><i></i><i></i></div>
+  <div id="dmg"></div>
+  <div id="banner"></div>
+  <div id="scopeOverlay">
+    <svg width="100%" height="100%" preserveAspectRatio="xMidYMid slice" viewBox="0 0 1000 1000" style="position:absolute;inset:0">
+      <defs>
+        <mask id="scopeMask">
+          <rect x="0" y="0" width="1000" height="1000" fill="white"/>
+          <circle cx="500" cy="500" r="420" fill="black"/>
+        </mask>
+      </defs>
+      <rect x="0" y="0" width="1000" height="1000" fill="#000" mask="url(#scopeMask)"/>
+      <circle cx="500" cy="500" r="420" fill="none" stroke="#111" stroke-width="3"/>
+      <line x1="500" y1="80" x2="500" y2="460" stroke="#111" stroke-width="1.5"/>
+      <line x1="500" y1="540" x2="500" y2="920" stroke="#111" stroke-width="1.5"/>
+      <line x1="80" y1="500" x2="460" y2="500" stroke="#111" stroke-width="1.5"/>
+      <line x1="540" y1="500" x2="920" y2="500" stroke="#111" stroke-width="1.5"/>
+      <circle cx="500" cy="500" r="4" fill="#c0392b"/>
+      <circle cx="500" cy="500" r="420" fill="none" stroke="rgba(0,0,0,.4)" stroke-width="14"/>
+    </svg>
+  </div>
+  <div id="hpBox" class="box"><div class="cap">INTEGRITEIT</div><div id="hp">100</div><div id="hpBar"><div id="hpFill"></div></div></div>
+  <div id="ammoBox" class="box"><div class="cap" id="weaponState">KARABIJN VW-4</div><div id="ammo">30</div></div>
+</div>
+
+<div id="lobby" class="screen">
+  <div class="panel">
+    <h1>VAKWERK</h1>
+    <div class="sub">Tactische Arena · 2–10 spelers · FFA</div>
+    <label for="nameInput">Naam</label>
+    <input id="nameInput" type="text" maxlength="10" placeholder="SPELER" autocomplete="off" spellcheck="false" style="width:100%;text-transform:uppercase;letter-spacing:.15em;font-weight:700">
+    <button id="hostBtn" class="primary wide" style="margin-top:14px">Host Match (max 10)</button>
+    <div id="codeBox" class="hidden"><div><div class="sub" style="margin:0">Room code</div><div id="code"></div></div><button id="copyBtn">Kopieer</button></div>
+    <label for="joinInput">Join Match</label>
+    <div class="row"><input id="joinInput" type="text" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false"><button id="joinBtn">Join</button></div>
+    <button id="soloBtn" class="wide">Oefenen (tegen 5 bots)</button>
+    <label for="sens1">Muisgevoeligheid <span class="sensVal"></span></label>
+    <input id="sens1" class="sens" type="range" min="0.2" max="3" step="0.05">
+    <div id="status" class="status">Bibliotheken laden…</div>
+    <button id="cancelBtn" class="wide hidden">Annuleren</button>
+    <div class="keys">WASD bewegen · Spatie springen · Shift sliden · C / Ctrl crouchen<br>LMB schieten · RMB richten · R herladen · Esc menu</div>
+  </div>
+</div>
+
+<div id="pause" class="screen hidden">
+  <div class="panel">
+    <h2 id="pauseTitle">KLAAR</h2>
+    <div class="sub" id="pauseSub">Klik om de muis te vergrendelen</div>
+    <button id="resumeBtn" class="primary wide">Speel</button>
+    <label for="sens2">Muisgevoeligheid <span class="sensVal"></span></label>
+    <input id="sens2" class="sens" type="range" min="0.2" max="3" step="0.05">
+    <button id="fsBtn" class="wide">Volledig scherm</button>
+    <button id="leaveBtn" class="wide">Verlaat match</button>
+    <div class="keys">Tip: Shift = slide, C/Ctrl = crouch.</div>
+  </div>
+</div>
+
+<div id="over" class="screen hidden">
+  <div class="panel">
+    <h2 id="overTitle"></h2>
+    <div class="sub" id="overSub"></div>
+    <div id="overScores" style="font-size:13px;margin:8px 0 16px;border-top:1px solid var(--line);padding-top:8px"></div>
+    <button id="rematchBtn" class="primary wide">Rematch</button>
+    <button id="overLeaveBtn" class="wide">Terug naar lobby</button>
+  </div>
+</div>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+function setStatus(text, cls = '') { const s = $('status'); s.textContent = text; s.className = 'status ' + cls; }
+
+let THREE;
+try {
+  THREE = await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');
+} catch (e) {
+  setStatus('Three.js kon niet laden.', 'err');
+  throw e;
+}
+
+const STEP = 1/60, GRAVITY = 22, JUMP_V = 7.6;
+const RUN_SPEED = 6.4, ADS_SPEED = 3.6, CROUCH_SPEED = 2.6;
+const RADIUS = 0.34;
+const H_STAND = 1.8, H_SLIDE = 1.0, H_CROUCH = 1.15;
+const EYE_STAND = 1.64, EYE_SLIDE = 0.86, EYE_CROUCH = 1.02;
+const STEP_UP = 0.42;
+const SLIDE_TIME = 0.78, SLIDE_BOOST = 11.6, COYOTE = 0.12, BUFFER = 0.14;
+const MAG = 30, FIRE_INTERVAL = 0.1, RELOAD_TIME = 1.75, RESPAWN_MS = 1500;
+const DMG = { head: 60, torso: 26, limb: 19 };
+const SEND_HZ = 30, INTERP_DELAY = 0.06;
+const FOV = 80, ADS_FOV = 22;
+const MAX_PLAYERS = 10;
+const KILL_LIMIT = 25;
+const BULLET_SPEED = 220;
+const BULLET_GRAVITY = 9.8;
+const BULLET_LIFE = 4.0;
+const BULLET_MAX_DIST = 300;
+const PITCH_LIMIT = 1.5;
+const clamp = (v,a,b) => v<a?a:v>b?b:v;
+const lerp = (a,b,t) => a+(b-a)*t;
+const damp = (a,b,k,dt) => lerp(a,b,1-Math.exp(-k*dt));
+const angleLerp = (a,b,t) => { let d=((b-a+Math.PI)%(Math.PI*2))-Math.PI; if(d<-Math.PI)d+=Math.PI*2; return a+d*t; };
+
