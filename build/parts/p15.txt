@@ -1,0 +1,36 @@
+/* ============ UI EVENTS ============ */
+$('hostBtn').addEventListener('click', hostStart);
+$('joinBtn').addEventListener('click', hostJoin);
+$('soloBtn').addEventListener('click', startSolo);
+$('joinInput').addEventListener('keydown', e=>{ if(e.key==='Enter') hostJoin(); });
+$('nameInput').addEventListener('keydown', e=>{ if(e.key==='Enter') hostStart(); });
+$('cancelBtn').addEventListener('click', ()=> toLobby('Geannuleerd.'));
+$('copyBtn').addEventListener('click', ()=>{ const t=$('code').textContent; if(navigator.clipboard) navigator.clipboard.writeText(t).catch(()=>{}); });
+$('resumeBtn').addEventListener('click', lock);
+$('fsBtn').addEventListener('click', ()=>{ if(!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{}); else document.exitFullscreen().catch(()=>{}); });
+$('leaveBtn').addEventListener('click', ()=> toLobby('Je hebt de match verlaten.'));
+$('rematchBtn').addEventListener('click', ()=>{
+  if(mode==='host'||mode==='solo'){
+    resetMatch();
+    if(mode==='host') broadcast({ t:'rematch' });
+    showPause();
+  } else {
+    sendToHost({ t:'rematchRequest' });
+  }
+});
+$('overLeaveBtn').addEventListener('click', ()=> toLobby('Terug naar de lobby.'));
+
+document.querySelectorAll('.sens').forEach(el=>{
+  el.value = sensitivity;
+  el.addEventListener('input', ()=>{
+    sensitivity = parseFloat(el.value) || 1;
+    document.querySelectorAll('.sens').forEach(o=>{ if(o!==el) o.value = sensitivity; });
+    document.querySelectorAll('.sensVal').forEach(v=>{ v.textContent = sensitivity.toFixed(2); });
+  });
+});
+document.querySelectorAll('.sensVal').forEach(v=>{ v.textContent = sensitivity.toFixed(2); });
+
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
